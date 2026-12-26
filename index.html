@@ -12,7 +12,7 @@
 現物は volume と contract を空欄に。先物は各取引日の有効なラージを収録。収録された最小のメジャー限月を取引日ごとに採用。期近欠落や満期の自動検査は未対応。日足は time を年月日のみにする。読込は銘柄ごとに前回分を置換。</details>
 <script>
 const $=s=>document.querySelector(s),main=$('main'),fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:2})
-let rows=[],daily=false,line=false,count=4,N=85,G=true,V=true,frames=[60,30,15,5],cursor='',sample=false
+let rows=[],daily=false,line=false,count=4,N=85,G=true,V=true,frames=[15,30,60,240],cursor='',sample=false
 const key=()=>'desk1'+market.value
 function parse(s){
  let [h,...ls]=s.trim().split(/\r?\n/),fred=h==='observation_date,NIKKEI225',f=market.value==='F'
@@ -31,7 +31,7 @@ function parse(s){
  if(!r.length||r.some(x=>x.t.length!==r[0].t.length))throw Error('空または足幅混在')
  labo=r[0].k==='期近つなぎ'
  if(labo)r.sort((a,b)=>order(a.t).localeCompare(order(b.t)))
- rows=r;line=fred;daily=r[0].t.length===10;frames=daily?[0,0,0,0]:[60,30,15,5];cursor=''
+ rows=r;line=fred;daily=r[0].t.length===10;frames=daily?[0,0,0,0]:[15,30,60,240];cursor=''
 }
 let labo=false
 async function read5(file){
@@ -76,10 +76,10 @@ function install(data){
  if(last!==n){last=n;day=new Date((n-25569)*86400000).toISOString().slice(0,10)}
  return {d:day,t:day+' '+String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0'),m,o,h,l,c,v,k:'期近つなぎ'}
  })
- rows=next;labo=true;sample=line=daily=false;frames=[60,30,15,5];cursor='';market.value='F'
+ rows=next;labo=true;sample=line=daily=false;frames=[15,30,60,240];cursor='';market.value='F'
 }
 function restore(){
- rows=[];sample=labo=daily=line=false;frames=[60,30,15,5];let s=localStorage.getItem(key())
+ rows=[];sample=labo=daily=line=false;frames=[15,30,60,240];let s=localStorage.getItem(key())
  if(s?.startsWith('[['))install(JSON.parse(s));else if(s)parse(s)
  render()
 }
