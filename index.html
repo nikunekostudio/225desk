@@ -28,7 +28,11 @@ canvas{cursor:crosshair}#quality{color:#f0c98a}
 <small>銘柄・日付別に手入力。最新取引日以前で直近の価格設定を表示。日付変更で編集。</small><div id="history"></div>
 <nav id="sim">マイクロ<select><option value="1">買い</option><option value="-1">売り</option></select><input type=number placeholder="建値"><input type=number placeholder="利確"><input type=number placeholder="損切り"><input type=number min=1 max=10 value=1>枚 <output id="pnl"></output></nav>
 <small>手数料・滑りを除く。分析パックには表示中の各足幅の最新100本と表示区間の出来高分布、手入力の線・記録を収録。過去表示でも指標カードは最新値。GMMAは短期群と長期群の位置、群平均差の前足比で判定。ATRはWilder式14本。窓は取引日間の高安差。欠損候補には休場・中断を含む場合があります。</small></details>
-<p id="notice"></p><main></main>
+<p id="notice"></p><section id="signals" hidden style="margin:10px 0;padding:10px;background:#101c2c;border-radius:9px;line-height:1.9">
+<select id="mode60"><option value="all">1時間足 ｜ 全サイン</option><option value="star">★ 傾き一致のみ</option></select> <strong></strong><span></span>
+<details><summary></summary>225Labo 取引日表記。時刻は1時間足の開始。次の足が現れた時点で確定扱い。手動更新。<br>
+前取引日までの25日単純移動平均から上に3%超で買い、下に3%超で売り。直近の完了した4時間足のEMA10と40の方向が一致し、1時間足の同方向の実体と終値のセッション別VWAP絶対乖離（チャートの取引日VWAPとは別）が各々直近20本の平均高低差以上。★は25日線の5営業日前比も一致。<br>
+次足始値から同一セッション内で4時間保有し重複を除外。損切りなし、往復20円控除。★限定は独立集計。過去の探索結果で将来の勝率保証なし。<pre></pre></details></section><main></main>
 <footer><a href="https://225labo.com/modules/downloads_data/index.php?page=singlefile&amp;cid=2&amp;lid=159" target="_blank" rel="noopener">225Labo 2026年【期近】分足・日足 ↗</a><a href="https://fred.stlouisfed.org/graph/fredgraph.csv?id=NIKKEI225">現物終値 CSV ↗</a><a href="https://www.jpx.co.jp/markets/statistics-derivatives/daily/index.html">大阪日報 ↗</a>短期 EMA 水色 ｜ 長期 EMA 紫 ｜ VWAP 金 ｜ 限月交代 点線</footer>
 <details open><summary>データの入れ方</summary><strong>大阪先物 ｜ N225f_2026.xlsx をそのまま選択</strong>　5min シートを使用。日時は取引日基準。夜間は17時から翌朝6時までを日中の前に表示。限月情報なし。外部送信なし。<br>現物は上の FRED CSV を保存して読込。終値のみのため日足ライン表示。大阪日報は同梱の変換ツールで CSV 化。<br>
 分足は銘柄を選択し、UTF-8・カンマ区切りで次の列名を使用。1ファイルに同じ足幅のみ。時刻は足の開始、取引日は夜間を含む取引所基準。<br>
@@ -92,9 +96,19 @@ async function read5(file){
  out.push([day,m,o,h,l,c,vol])
  }
  if(!out.length)throw Error('データなし')
- return out
+ const dailySheet=(await xml('xl/workbook.xml')).querySelector('sheet[name="取引日日足"]')
+ const history=[]
+ if(dailySheet){
+ const file=(await xml('xl/_rels/workbook.xml.rels')).querySelector('[Id="'+dailySheet.getAttribute('r:id')+'"]').getAttribute('Target')
+ const text=await extract(file.startsWith('/')?file.slice(1):'xl/'+file)
+ for(const m of text.matchAll(/<row\b[^>]*>(.*?)<\/row>/gs)){
+ const r=Array.from(m[1].matchAll(/<v>(.*?)<\/v>/g),x=>Number(x[1]))
+ if(r[0]>=out[0][0]-100&&r[0]<70000&&r[4]>0)history.push([new Date((r[0]-25569)*86400000).toISOString().slice(0,10),r[4]])
+ }}
+ return {bars:out,history}
 }
 function install(data){
+ closes25=data.history||[];data=data.bars||data
  let last='',day
  const next=data.map(([n,m,o,h,l,c,v])=>{
  if(last!==n){last=n;day=new Date((n-25569)*86400000).toISOString().slice(0,10)}
@@ -105,7 +119,7 @@ function install(data){
 function restore(){
  loadLevels();
  rows=[];sample=labo=daily=line=false;frames=[15,30,60,240];let s=localStorage.getItem(key())
- if(s?.startsWith('[['))install(JSON.parse(s));else if(s)parse(s)
+ if(s?.startsWith('[[')||s?.startsWith('{'))install(JSON.parse(s));else if(s)parse(s)
  render()
 }
 market.onchange=restore
@@ -140,7 +154,7 @@ z.w=vol?pv/vol:null;z.end=x.t;z.until=offset
 }
 return out}
 function render(){
-main.replaceChildren();loadLevels();prepare();let last=rows.at(-1)
+main.replaceChildren();loadLevels();prepare();calc60();let last=rows.at(-1)
 notice.textContent=sample?'練習用の架空データ ｜ 実相場ではありません':labo?rows.length.toLocaleString()+' 本 ｜ 夜間 → 日中 ｜ 限月情報なし ・ 手動更新':last?'読込データ ｜ 自動更新なし':'225Labo の N225f_2026.xlsx をそのまま読み込むか、練習データで操作を試してください'
 statusText.textContent='取引日 '+(last?.d||'—')+'  ｜  最新足 '+(last?.t||'—')+(labo&&!daily?'（取引日基準）':'')+'  ｜  終値 '+(last?fmt(last.c):'—')+'  '+(last?.k?(last.k==='期近つなぎ'?last.k:last.k+'限'):'')
 png.disabled=!last
@@ -201,7 +215,7 @@ r.forEach((x,i)=>{let col=x.c>=x.o?'#52e0bc':'#ff7685',u=X(i),b=Math.max(1,dx*.6
 if(!line){seg(u,Y(x.l),u,Y(x.h),col);g.fillStyle=col;g.fillRect(u-b/2,Y(Math.max(x.o,x.c)),b,Math.max(1,Math.abs(Y(x.c)-Y(x.o))))}
 g.fillStyle=col+'55';g.fillRect(u-b/2,H-24,b,-x.v/max*h*.17)
 if(i&&r[i-1].k!==x.k){g.setLineDash([3,4]);seg(u,0,u,H,'#ffbb61');g.setLineDash([])}
-});overlays(c,g,r,Y,w,h,lo,hi,X,dx,seg);g.restore()
+});overlays(c,g,r,Y,w,h,lo,hi,X,dx,seg);if(c.minutes===60)paint60(g,r,X,Y,h);g.restore()
 g.fillStyle='#93aac2';g.fillText(r[0].t,6,H-5);g.fillText(r.at(-1).end,w-100,H-5)
 let i=cursor!==""?r.findIndex(x=>x.offset<=cursor&&x.until>=cursor):r.length-1,z=r[i]||r.at(-1)
 if(cursor!==''&&hoverPrice>=lo&&hoverPrice<=hi)seg(6,Y(hoverPrice),w+6,Y(hoverPrice),'#adc7db')
@@ -428,7 +442,67 @@ jsonBtn.onclick=()=>download(new Blob([exportData()],{type:'application/json'}),
 pack.onclick=()=>snapshot(true)
 png.onclick=()=>snapshot(false)
 
+let closes25=[],pins60=new Map()
+const box60=document.querySelector('#signals'),mode60=document.querySelector('#mode60')
+mode60.onchange=()=>{calc60();paint()}
+function calc60(){
+ pins60=new Map()
+ box60.hidden=!labo||daily||sample||market.value!=='F'
+ if(box60.hidden)return
+ const time=x=>x.m??Number(x.t.slice(11,13))*60+Number(x.t.slice(14))
+ const day=x=>time(x)>=525&&time(x)<1020
+ const elapsed=x=>day(x)?time(x)-525:(time(x)+420)%1440
+ const bars=n=>group(n).filter(x=>x.until-x.offset+1===n/5&&elapsed(rows[x.until])-elapsed(x)===n-5)
+ let ss="",pv=0,vol=0;const weights=rows.map(x=>{let key=x.d+day(x);if(key!==ss){pv=vol=0;ss=key}pv+=(x.h+x.l+x.c)/3*x.v;vol+=x.v;return vol?pv/vol:null})
+ const q=bars(240),b=bars(60),hist=new Map(closes25)
+ for(const x of rows)if(time(x)===945&&!hist.has(x.d))hist.set(x.d,x.c)
+ const dates=[...hist].sort((a,b)=>a[0].localeCompare(b[0]))
+ let fast,slow,j=0,k=0,blocked=-1,latestBar,why='履歴不足'
+ const avg=end=>dates.slice(end-25,end).reduce((p,x)=>p+x[1],0)/25
+ for(let i=0;i<b.length;i++){
+ const x=b[i];x.w=weights[x.until]
+ if(x.until>=rows.length-1)break
+ while(j<q.length&&q[j].until<=x.until){
+ const c=q[j++].c;fast=fast==null?c:fast+2*(c-fast)/11;slow=slow==null?c:slow+2*(c-slow)/41
+ }
+ while(k<dates.length&&dates[k][0]<x.d)k++
+ latestBar=x;why='履歴不足'
+ if(i<60||k<30||!j||!x.w)continue
+ const ma=avg(k),s=Math.sign(x.c-ma),strong=s*(ma-avg(k-5))>0
+ const size=b.slice(i-19,i+1).reduce((p,y)=>p+y.h-y.l,0)/20
+ why=elapsed(x)+300>(day(x)?420:780)?'同一セッションの残りが4時間未満':
+ x.until<blocked?'保有時間内':Math.abs(x.c/ma-1)<=.03?'25日線からの乖離が3%以内':
+ s!==Math.sign(fast-slow)?'4時間足が不一致':s*(x.c-x.o)<size?'実体・方向が条件外':
+ Math.abs(x.c-x.w)<size?'VWAP乖離不足':mode60.value==='star'&&!strong?'傾きが不一致':''
+ if(why)continue
+ const e={x,s,strong};pins60.set(x.offset,e);blocked=x.until+48
+ }
+ const all=[...pins60.values()]
+ for(const e of all){
+ const x=e.x,exit=rows[x.until+48]
+ if(exit&&exit.d===x.d&&day(exit)===day(x)&&elapsed(exit)===elapsed(x)+295)
+ e.pnl=(exit.c-rows[x.until+1].o)*e.s-20
+ }
+ const label=e=>e?(e.strong?'★ ':'')+(e.s>0?'▲ BUY':'▼ SELL'):'WAIT'
+ const now=pins60.get(latestBar?.offset),last=all.at(-1)
+ const badge=box60.querySelector('strong')
+ badge.textContent=label(now);badge.style.color=now?(now.s>0?'#57e6b8':'#ff8695'):'#ffd173'
+ box60.querySelector('span').textContent=(closes25.length?'　':'　旧データ：日足履歴を補うにはExcelを再読込　')+(latestBar?.t||'—')+' 始まり ｜ '+(why||'条件成立')+'　直近 '+(last?last.x.t+' '+label(last):'なし')
+ const done=all.filter(e=>e.pnl!=null)
+ box60.querySelector('summary').textContent='条件と履歴 ｜ 集計済み '+done.length+'件'+(done.length?' ・ 勝率 '+(100*done.filter(e=>e.pnl>0).length/done.length).toFixed(1)+'% ・ 平均損益 '+(done.reduce((p,e)=>p+e.pnl,0)/done.length).toFixed(1)+'円':'')+'（読込期間の参考値）'
+ box60.querySelector('pre').textContent=all.slice(-10).reverse().map(e=>e.x.t+'　'+label(e)+'　'+(e.pnl==null?'未集計':e.pnl+'円')).join('\n')
+}
+function paint60(g,r,X,Y,h){
+ g.save();g.font='bold 13px sans-serif';g.textAlign='center';g.strokeStyle='#07111c';g.lineWidth=3
+ r.forEach((x,i)=>{let e=pins60.get(x.offset);if(!e)return
+ const y=Math.max(14,Math.min(h+24,Y(e.s>0?x.l:x.h)+(e.s>0?15:-5)))
+ const t=(e.strong?'★':'')+(e.s>0?'▲':'▼')
+ g.fillStyle=e.s>0?'#57e6b8':'#ff8695';g.strokeText(t,X(i),y);g.fillText(t,X(i),y)})
+ g.restore()
+}
+
 onresize=paint;restore()
 </script></html>
+
 
 
