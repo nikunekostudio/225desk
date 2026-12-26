@@ -1,10 +1,17 @@
 <!doctype html><html lang=ja><meta charset=utf-8><title>225 / Desk</title>
 <style>
 *{box-sizing:border-box}body{margin:22px;background:#090f19;color:#dbe6f6;font:14px system-ui}header,nav,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0}b{font:700 23px monospace;color:#56e0c5}button,select,a,label{background:#162337;color:#cfdded;padding:9px 13px;border:1px solid #283954;border-radius:7px;cursor:pointer;text-decoration:none}label{background:#61e3c9;color:#071a1c;font-weight:bold}small,footer,summary{color:#96acc6}main{display:grid;gap:10px;grid-template-columns:repeat(2,1fr)}article{border:1px solid #233249;border-radius:10px;background:#101a29;padding:10px;min-width:0}canvas{display:block;width:100%;height:32vh}span{margin-left:10px;font:13px monospace}summary{cursor:pointer}#notice{color:#ffcd7d}details{line-height:2}
+
+#statusText{color:#89eed7;font:600 14px system-ui}
+nav{gap:7px}button:hover,button.active{border-color:#56e0c5;color:#56e0c5}
+input:not([hidden]){background:#101a29;color:white;border:1px solid #364965;border-radius:6px;padding:9px;width:130px}
+#levels{max-width:240px}article small{display:block;margin:6px 0}canvas{min-height:190px;touch-action:none}
+body{min-width:400px}#png{background:#224c51}#warn{color:#ffad94}
+@media(max-width:850px){main{grid-template-columns:1fr!important}}
 </style>
 <header><b>225 / DESK</b><select id="market"><option value="F">大阪 225 ラージ ｜ メジャー期近</option><option value="S">日経平均</option></select><small id="statusText"></small></header>
-<nav><label>＋ Excel / CSV 読込<input hidden accept=".xlsx,.csv" type=file id="file"></label><button id="demo">練習データ</button><button id="layout">1 / 4 画面</button><button id="gm">GMMA ✓</button><button id="vw">VWAP ✓</button><button id="save">CSV 保存</button><small>JST ・ ホイールで拡大</small></nav>
-<p id="notice"></p><main></main>
+<nav><label>＋ Excel / CSV 読込<input hidden accept=".xlsx,.csv" type=file id="file"></label><button id="demo">練習データ</button><button id="layout">1 / 4 画面</button><button id="gm">GMMA ✓</button><button id="vw">VWAP ✓</button><button id="profile" title="表示期間の元足を終値で24分割して集計">価格帯別出来高</button><button id="png">画像保存</button><button id="save">CSV 保存</button><small>JST ・ ホイールで拡大</small></nav>
+<nav>水平線 <input id="price" type="number" min="0" step="any" placeholder="価格" aria-label="価格"><input id="tag" maxlength="16" placeholder="ラベル（任意）" aria-label="ラベル"><button id="addLevel">追加</button><select id="levels" aria-label="水平線一覧"></select><button id="updateLevel">更新</button><button id="removeLevel">削除</button><small>線をドラッグで移動 ｜ 出来高は元足の終値で24分割</small><small id="warn"></small></nav><p id="notice"></p><main></main>
 <footer><a href="https://225labo.com/modules/downloads_data/index.php?page=singlefile&amp;cid=2&amp;lid=159" target="_blank" rel="noopener">225Labo 2026年【期近】分足・日足 ↗</a><a href="https://fred.stlouisfed.org/graph/fredgraph.csv?id=NIKKEI225">現物終値 CSV ↗</a><a href="https://www.jpx.co.jp/markets/statistics-derivatives/daily/index.html">大阪日報 ↗</a>短期 EMA 水色 ｜ 長期 EMA 紫 ｜ VWAP 金 ｜ 限月交代 点線</footer>
 <details open><summary>データの入れ方</summary><strong>大阪先物 ｜ N225f_2026.xlsx をそのまま選択</strong>　5min シートを使用。日時は取引日基準。夜間は17時から翌朝6時までを日中の前に表示。限月情報なし。外部送信なし。<br>現物は上の FRED CSV を保存して読込。終値のみのため日足ライン表示。大阪日報は同梱の変換ツールで CSV 化。<br>
 分足は銘柄を選択し、UTF-8・カンマ区切りで次の列名を使用。1ファイルに同じ足幅のみ。時刻は足の開始、取引日は夜間を含む取引所基準。<br>
@@ -25,12 +32,12 @@ function parse(s){
  if(fred){if(!o||o==='.')continue;a=b=c=o;v=k='';d=t}
  if(!/^\d{4}-\d\d-\d\d( [012]\d:[0-5]\d)?$/.test(t)||!/^\d{4}-\d\d-\d\d$/.test(d||'')||!([o,a,b,c].every(x=>isFinite(x)&&+x>0)&&+a>=Math.max(+o,+c)&&+b<=Math.min(+o,+c))||!(+v>=0&&isFinite(v))||(f?k!=='期近つなぎ'&&!/^\d{4}(03|06|09|12)$/.test(k):k!==''))throw Error('データ形式・限月を確認 '+t)
  front[d]=Math.min(front[d]||Infinity,k==="期近つなぎ"?1:+k)
- map.set(t+k,{t,o:+o,h:+a,l:+b,c:+c,v:+v,k,d})
+ map.set(d+t+k,{t,o:+o,h:+a,l:+b,c:+c,v:+v,k,d})
  }
  let r=[...map.values()].filter(x=>(x.k==="期近つなぎ"?1:+x.k)===front[x.d]).sort((a,b)=>a.t.localeCompare(b.t))
  if(!r.length||r.some(x=>x.t.length!==r[0].t.length))throw Error('空または足幅混在')
- labo=r[0].k==='期近つなぎ'
- if(labo)r.sort((a,b)=>order(a.t).localeCompare(order(b.t)))
+ labo=r[0].k==='期近つなぎ'&&r.every(x=>x.t.slice(0,10)===x.d)
+ r.sort((a,b)=>a.d.localeCompare(b.d)||a.t.localeCompare(b.t));if(labo)r.sort((a,b)=>order(a.d+a.t.slice(10)).localeCompare(order(b.d+b.t.slice(10))))
  rows=r;line=fred;daily=r[0].t.length===10;frames=daily?[0,0,0,0]:[15,30,60,240];cursor=''
 }
 let labo=false
@@ -76,9 +83,10 @@ function install(data){
  if(last!==n){last=n;day=new Date((n-25569)*86400000).toISOString().slice(0,10)}
  return {d:day,t:day+' '+String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0'),m,o,h,l,c,v,k:'期近つなぎ'}
  })
- rows=next;labo=true;sample=line=daily=false;frames=[15,30,60,240];cursor='';market.value='F'
+ rows=next.sort((a,b)=>order(a.t).localeCompare(order(b.t)));labo=true;sample=line=daily=false;frames=[15,30,60,240];cursor='';market.value='F';loadLevels()
 }
 function restore(){
+ loadLevels();
  rows=[];sample=labo=daily=line=false;frames=[15,30,60,240];let s=localStorage.getItem(key())
  if(s?.startsWith('[['))install(JSON.parse(s));else if(s)parse(s)
  render()
@@ -104,36 +112,51 @@ parse(s);sample=true;render()}
 function order(t){return t.slice(0,10)+(t.slice(11,13)>='17'?'0':'1')+t.slice(11)}
 function group(n){
 let out=[],pv=0,vol=0,day=''
-for(let x of rows){
+for(let [offset,x] of rows.entries()){
 let m=+x.t.slice(11,13)*60+ +x.t.slice(14),base=x.k?(m<420?-420:m>=1020?1020:525):(m>=750?750:540)
 let id=x.d+x.k+(n?'/'+(base===-420?1020:base)+'/'+Math.floor((m-base)/n):'')
 if(day!==x.d){day=x.d;pv=vol=0}
 pv+=(x.h+x.l+x.c)/3*x.v;vol+=x.v
 let z=out.at(-1)
-if(z?.id!==id){z={...x,id};out.push(z)}else{z.h=Math.max(z.h,x.h);z.l=Math.min(z.l,x.l);z.c=x.c;z.v+=x.v}
+if(z?.id!==id){z={...x,id,offset};out.push(z)}else{z.h=Math.max(z.h,x.h);z.l=Math.min(z.l,x.l);z.c=x.c;z.v+=x.v}
 z.w=vol?pv/vol:null;z.end=x.t
 }
 return out}
 function render(){
 main.replaceChildren();let last=rows.at(-1)
-notice.textContent=sample?'練習用の架空データ ｜ 実相場ではありません':labo?rows.length.toLocaleString()+' 本 ・ 5分足 ｜ 夜間 → 日中 ｜ 限月情報なし ・ 手動更新':last?'読込データ ｜ 自動更新なし':'225Labo の N225f_2026.xlsx をそのまま読み込むか、練習データで操作を試してください'
-statusText.textContent=last?[labo?'期近つなぎ ｜ 取引日':last.k?last.k+'限':'',last.t,fmt(last.c),line?'終値のみ':''].join('   '):''
+notice.textContent=sample?'練習用の架空データ ｜ 実相場ではありません':labo?rows.length.toLocaleString()+' 本 ｜ 夜間 → 日中 ｜ 限月情報なし ・ 手動更新':last?'読込データ ｜ 自動更新なし':'225Labo の N225f_2026.xlsx をそのまま読み込むか、練習データで操作を試してください'
+statusText.textContent='取引日 '+(last?.d||'—')+'  ｜  最新足 '+(last?.t||'—')+(labo&&!daily?'（取引日基準）':'')+'  ｜  終値 '+(last?fmt(last.c):'—')+'  '+(last?.k?(last.k==='期近つなぎ'?last.k:last.k+'限'):'')
+png.disabled=!last
+cursor=''
 let size=daily?1:count;main.style.gridTemplateColumns=size===1?'1fr':'1fr 1fr'
 for(let i=0;i<size;i++){
-let a=document.createElement('article');a.innerHTML='<select></select><span></span><canvas></canvas>';main.append(a)
+let a=document.createElement('article');a.innerHTML='<select></select><span></span><small></small><canvas></canvas>';main.append(a)
 let sel=a.firstChild,c=a.lastChild;if(size===1)c.style.height='63vh'
 for(let n of daily?[0]:[5,15,30,60,120,240,300,0])sel.add(new Option(!n?'日足':n>=60?n/60+'時間':n+'分',n,false,n===frames[i]))
 sel.onchange=()=>{frames[i]=+sel.value;render()}
 let data=group(frames[i]);c.onwheel=e=>{e.preventDefault();N=Math.max(10,Math.min(500,N+Math.sign(e.deltaY)*8));paint()}
 c.onmousemove=e=>{cursor=c.r?.[Math.floor((e.offsetX-6)/c.dx)]?.end||'';paint()}
 c.onmouseleave=()=>{cursor='';paint()}
-c.draw=()=>draw(c,data);c.draw()
+bindLevel(c);c.draw=()=>draw(c,data);c.draw()
 }}
 function paint(){for(let c of main.querySelectorAll('canvas'))c.draw()}
 function draw(c,data){
 let W=c.clientWidth,H=c.clientHeight,w=W-78,h=H-54;c.width=W*2;c.height=H*2;let g=c.getContext('2d');g.scale(2,2);g.font='11px monospace'
 if(!data.length)return
 let r=c.r=data.slice(-N),dx=c.dx=w/r.length,X=i=>6+dx*(i+.5),lo=Math.min(...r.map(x=>x.l)),hi=Math.max(...r.map(x=>x.h)),Y=p=>14+(hi-p)*h/(hi-lo||1)
+if(hi===lo){hi++;lo--}
+c.axis={Y,from:y=>hi-(y-14)*(hi-lo)/h,h}
+c.previousSibling.textContent=r[0].t+'  ～  '+r.at(-1).end+'  ｜  '+r.length+'本'+(labo?' ・ 取引日基準':'')
+if(P){
+ const bins=Array(24).fill(0)
+ for(let j=r[0].offset;j<rows.length;j++){
+ const x=rows[j];bins[Math.min(23,Math.floor((x.c-lo)*24/(hi-lo)))]+=x.v
+ }
+ const peak=Math.max(...bins)
+ g.fillStyle='#72afff40'
+ if(peak)bins.forEach((v,i)=>g.fillRect(w+6,Y(lo+(i+1)*(hi-lo)/24),-w*.32*v/peak,h/24*.9))
+ else g.fillText('出来高なし',12,26)
+}
 function seg(x,y,u,v,col){g.strokeStyle=col;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()}
 g.fillStyle='#8296ae'
 for(let i=0;i<=4;i++){let y=14+h*i/4;seg(6,y,w+6,y,'#233249');g.fillText(fmt(hi-(hi-lo)*i/4),w+12,y+4)}
@@ -151,11 +174,84 @@ if(i&&r[i-1].k!==x.k){g.setLineDash([3,4]);seg(u,0,u,H,'#ffbb61');g.setLineDash(
 g.fillStyle='#93aac2';g.fillText(r[0].t,6,H-5);g.fillText(r.at(-1).end,w-100,H-5)
 let i=cursor?r.findLastIndex(x=>labo?order(x.t)<=order(cursor):x.t<=cursor):r.length-1,z=r[i]||r.at(-1)
 if(cursor&&i>=0)seg(X(i),0,X(i),H-20,'#adc7db')
-c.previousSibling.textContent=z.t+'  '+(line?'':('O '+z.o+' H '+z.h+' L '+z.l+' '))+'C '+z.c+(z.v?' V '+z.v:'')
+marks.forEach(({p,label},j)=>{
+ if(p<lo||p>hi)return
+ let y=Y(p),col=j===selected?'#ffe095':'#ffac69'
+ g.lineWidth=j===selected?2:1;seg(6,y,w+6,y,col);g.lineWidth=1
+ let t=fmt(p)+' '+label,b=Math.min(w*.8,g.measureText(t).width+10)
+ g.fillStyle='#392b21';g.fillRect(7,y-9,b,18);g.fillStyle=col;g.fillText(t,11,y+4,b-8)
+})
+c.previousSibling.previousSibling.textContent=z.t+'  '+(line?'':('O '+z.o+' H '+z.h+' L '+z.l+' '))+'C '+z.c+(z.v?' V '+z.v:'')
 }
 layout.onclick=()=>{count=count===1?4:1;render()}
 gm.onclick=()=>{G=!G;gm.textContent='GMMA '+(G?'✓':'');paint()}
 vw.onclick=()=>{V=!V;vw.textContent='VWAP '+(V?'✓':'');paint()}
 save.onclick=()=>{if(!rows.length)return;let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([line?localStorage.getItem(key()):'time,open,high,low,close,volume,contract,tradeDate\n'+rows.map(x=>[x.t,x.o,x.h,x.l,x.c,x.v,x.k,x.d].join(',')).join('\n')]));a.download=(sample?'DEMO-':'')+market.value+'.csv';a.click()}
+let P=false,marks=[],selected=-1
+profile.onclick=()=>{P=!P;profile.classList.toggle('active',P);profile.textContent='価格帯別出来高'+(P?' ✓':'');paint()}
+const markKey=()=> 'desk.lines.'+market.value
+function loadLevels(){
+ marks=JSON.parse(localStorage.getItem(markKey())||'[]')
+ choose(-1)
+}
+function choose(j,persist=false){
+ selected=j
+ levels.replaceChildren(new Option('水平線を選択',-1),...marks.map(({p,label},i)=>new Option(fmt(p)+' '+label,i)))
+ levels.value=j;price.value=marks[j]?.p??'';tag.value=marks[j]?.label??''
+ updateLevel.disabled=removeLevel.disabled=j<0
+ warn.textContent=''
+ if(persist)try{localStorage.setItem(markKey(),JSON.stringify(marks))}catch{warn.textContent='水平線を保存できません'}
+ paint()
+}
+levels.onchange=()=>choose(+levels.value)
+function put(j){
+ if(!(price.valueAsNumber>0))return price.focus()
+ marks[j]={p:price.valueAsNumber,label:tag.value.trim()}
+ choose(j,true)
+}
+addLevel.onclick=()=>put(marks.length)
+updateLevel.onclick=()=>put(selected)
+removeLevel.onclick=()=>{marks.splice(selected,1);choose(-1,true)}
+function bindLevel(c){
+ let moving=false
+ c.onpointerdown=e=>{
+ if(!c.axis||e.button!==0)return
+ let best=9,j=-1
+ marks.forEach(({p},i)=>{let d=Math.abs(c.axis.Y(p)-e.offsetY);if(d<best){best=d;j=i}})
+ if(j<0)return
+ choose(j);moving=true;c.setPointerCapture(e.pointerId)
+ }
+ c.onpointermove=e=>{
+ if(!moving)return
+ let {h,from}=c.axis
+ price.value=marks[selected].p=+from(Math.min(h+14,Math.max(14,e.offsetY))).toFixed(2)
+ paint()
+ }
+ c.onlostpointercapture=()=>{if(moving){moving=false;choose(selected,true)}}
+}
+png.onclick=()=>{
+ const panels=[...main.children],cols=panels.length>1&&panels[1].offsetTop===panels[0].offsetTop?2:1
+ const src=panels[0].lastChild, W=Math.max(1920/cols,src.width+48),H=Math.round((W-48)*src.height/src.width)+130
+ const out=document.createElement('canvas'),g=out.getContext('2d')
+ out.width=W*cols;out.height=132+H*panels.length/cols
+ function text(t,x,y,max,size,color='#deebff'){
+ g.fillStyle=color;g.font='600 '+size+'px system-ui';g.fillText(t,x,y,max)
+ }
+ g.fillStyle='#090f19';g.fillRect(0,0,out.width,out.height)
+ text((sample?'【架空データ】 ':'')+market.selectedOptions[0].text+'   /   '+panels.map(a=>a.firstChild.selectedOptions[0].text).join(' ・ '),24,48,out.width-48,32,'#62ebca')
+ text(statusText.textContent+'   JST',24,98,out.width-48,28)
+ panels.forEach((a,i)=>{
+ let x=i%cols*W,y=132+Math.floor(i/cols)*H
+ g.fillStyle='#101a29';g.fillRect(x+6,y+6,W-12,H-12)
+ text(a.firstChild.selectedOptions[0].text+'   '+a.children[1].textContent,x+24,y+44,W-48,24)
+ text(a.children[2].textContent,x+24,y+83,W-48,22,'#a9bed6')
+ g.drawImage(a.lastChild,x+24,y+105,W-48,H-130)
+ })
+ out.toBlob(blob=>{
+ if(!blob){warn.textContent='画像保存失敗';return}
+ let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='225Desk-'+market.value+'-'+rows.at(-1).d+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ })
+}
+
 onresize=paint;restore()
 </script></html>
