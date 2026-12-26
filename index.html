@@ -3,10 +3,10 @@
 *{box-sizing:border-box}body{margin:22px;background:#090f19;color:#dbe6f6;font:14px system-ui}header,nav,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0}b{font:700 23px monospace;color:#56e0c5}button,select,a,label{background:#162337;color:#cfdded;padding:9px 13px;border:1px solid #283954;border-radius:7px;cursor:pointer;text-decoration:none}label{background:#61e3c9;color:#071a1c;font-weight:bold}small,footer,summary{color:#96acc6}main{display:grid;gap:10px;grid-template-columns:repeat(2,1fr)}article{border:1px solid #233249;border-radius:10px;background:#101a29;padding:10px;min-width:0}canvas{display:block;width:100%;height:32vh}span{margin-left:10px;font:13px monospace}summary{cursor:pointer}#notice{color:#ffcd7d}details{line-height:2}
 </style>
 <header><b>225 / DESK</b><select id="market"><option value="F">大阪 225 ラージ ｜ メジャー期近</option><option value="S">日経平均</option></select><small id="statusText"></small></header>
-<nav><label>＋ CSV 読込<input hidden type=file id="file"></label><button id="demo">練習データ</button><button id="layout">1 / 4 画面</button><button id="gm">GMMA ✓</button><button id="vw">VWAP ✓</button><button id="save">CSV 保存</button><small>JST ・ ホイールで拡大</small></nav>
+<nav><label>＋ Excel / CSV 読込<input hidden accept=".xlsx,.csv" type=file id="file"></label><button id="demo">練習データ</button><button id="layout">1 / 4 画面</button><button id="gm">GMMA ✓</button><button id="vw">VWAP ✓</button><button id="save">CSV 保存</button><small>JST ・ ホイールで拡大</small></nav>
 <p id="notice"></p><main></main>
-<footer><a href="https://fred.stlouisfed.org/graph/fredgraph.csv?id=NIKKEI225">現物終値 CSV ↗</a><a href="https://www.jpx.co.jp/markets/statistics-derivatives/daily/index.html">大阪日報 ↗</a>短期 EMA 水色 ｜ 長期 EMA 紫 ｜ VWAP 金 ｜ 限月交代 点線</footer>
-<details open><summary>データの入れ方</summary>現物は上の FRED CSV を保存して読込。終値のみのため日足ライン表示。大阪日報は同梱の変換ツールで CSV 化。<br>
+<footer><a href="https://225labo.com/modules/downloads_data/index.php?page=singlefile&amp;cid=2&amp;lid=159" target="_blank" rel="noopener">225Labo 2026年【期近】分足・日足 ↗</a><a href="https://fred.stlouisfed.org/graph/fredgraph.csv?id=NIKKEI225">現物終値 CSV ↗</a><a href="https://www.jpx.co.jp/markets/statistics-derivatives/daily/index.html">大阪日報 ↗</a>短期 EMA 水色 ｜ 長期 EMA 紫 ｜ VWAP 金 ｜ 限月交代 点線</footer>
+<details open><summary>データの入れ方</summary><strong>大阪先物 ｜ N225f_2026.xlsx をそのまま選択</strong>　5min シートを使用。日時は取引日基準。夜間は17時から翌朝6時までを日中の前に表示。限月情報なし。外部送信なし。<br>現物は上の FRED CSV を保存して読込。終値のみのため日足ライン表示。大阪日報は同梱の変換ツールで CSV 化。<br>
 分足は銘柄を選択し、UTF-8・カンマ区切りで次の列名を使用。1ファイルに同じ足幅のみ。時刻は足の開始、取引日は夜間を含む取引所基準。<br>
 <code>time,open,high,low,close,volume,contract,tradeDate<br>2026-12-24 08:45,60000,60100,59990,60050,120,202703,2026-12-24</code>（架空例）<br>
 現物は volume と contract を空欄に。先物は各取引日の有効なラージを収録。収録された最小のメジャー限月を取引日ごとに採用。期近欠落や満期の自動検査は未対応。日足は time を年月日のみにする。読込は銘柄ごとに前回分を置換。</details>
@@ -23,23 +23,85 @@ function parse(s){
  if(!l.trim())continue
  let [t,o,a,b,c,v,k,d]=l.trim().split(',')
  if(fred){if(!o||o==='.')continue;a=b=c=o;v=k='';d=t}
- if(!/^\d{4}-\d\d-\d\d( [012]\d:[0-5]\d)?$/.test(t)||!/^\d{4}-\d\d-\d\d$/.test(d||'')||!([o,a,b,c].every(x=>isFinite(x)&&+x>0)&&+a>=Math.max(+o,+c)&&+b<=Math.min(+o,+c))||!(+v>=0&&isFinite(v))||(f?!/^\d{4}(03|06|09|12)$/.test(k):k!==''))throw Error('データ形式・限月を確認 '+t)
- front[d]=Math.min(front[d]||Infinity,+k)
+ if(!/^\d{4}-\d\d-\d\d( [012]\d:[0-5]\d)?$/.test(t)||!/^\d{4}-\d\d-\d\d$/.test(d||'')||!([o,a,b,c].every(x=>isFinite(x)&&+x>0)&&+a>=Math.max(+o,+c)&&+b<=Math.min(+o,+c))||!(+v>=0&&isFinite(v))||(f?k!=='期近つなぎ'&&!/^\d{4}(03|06|09|12)$/.test(k):k!==''))throw Error('データ形式・限月を確認 '+t)
+ front[d]=Math.min(front[d]||Infinity,k==="期近つなぎ"?1:+k)
  map.set(t+k,{t,o:+o,h:+a,l:+b,c:+c,v:+v,k,d})
  }
- let r=[...map.values()].filter(x=>+x.k===front[x.d]).sort((a,b)=>a.t.localeCompare(b.t))
+ let r=[...map.values()].filter(x=>(x.k==="期近つなぎ"?1:+x.k)===front[x.d]).sort((a,b)=>a.t.localeCompare(b.t))
  if(!r.length||r.some(x=>x.t.length!==r[0].t.length))throw Error('空または足幅混在')
+ labo=r[0].k==='期近つなぎ'
+ if(labo)r.sort((a,b)=>order(a.t).localeCompare(order(b.t)))
  rows=r;line=fred;daily=r[0].t.length===10;frames=daily?[0,0,0,0]:[60,30,15,5];cursor=''
 }
-function restore(){rows=[];sample=false;daily=line=false;frames=[60,30,15,5];let s=localStorage.getItem(key());if(s)parse(s);render()}
+let labo=false
+async function read5(file){
+ const bytes=new Uint8Array(await file.arrayBuffer()),d=new DataView(bytes.buffer),u=i=>d.getUint16(i,true),v=i=>d.getUint32(i,true),decode=b=>new TextDecoder().decode(b)
+ let end=bytes.length-22
+ while(end>=0&&v(end)!==0x06054b50)end--
+ if(end<0)throw Error('xlsx形式ではありません')
+ const entries=new Map()
+ for(let i=v(end+16);i<end;){
+ if(v(i)!==0x02014b50)throw Error('ZIPの形式が違います')
+ entries.set(decode(bytes.slice(i+46,i+46+u(i+28))),i)
+ i+=46+u(i+28)+u(i+30)+u(i+32)
+ }
+ async function extract(path){
+ const i=entries.get(path)
+ if(i==null||v(i+24)>65000000)throw Error('シートを確認してください')
+ const j=v(i+42),start=j+30+u(j+26)+u(j+28),b=bytes.slice(start,start+v(i+20))
+ if(u(i+10)===0)return decode(b)
+ return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()
+ }
+ const xml=async p=>new DOMParser().parseFromString(await extract(p),'application/xml')
+ const sh=(await xml('xl/workbook.xml')).querySelector('sheet[name="5min"]')
+ if(!sh)throw Error('225Labo の 5min シートが見つかりません')
+ const path=(await xml('xl/_rels/workbook.xml.rels')).querySelector('[Id="'+sh.getAttribute('r:id')+'"]').getAttribute('Target')
+ const s=await extract(path.startsWith('/')?path.slice(1):'xl/'+path)
+ const strings=[...(await xml('xl/sharedStrings.xml')).querySelectorAll('si')].map(t=>t.textContent)
+ let out=[],idx=0
+ for(const match of s.matchAll(/<row\b[^>]*>(.*?)<\/row>/gs)){
+ const a=Array.from(match[1].matchAll(/<v>(.*?)<\/v>/g),x=>Number(x[1]))
+ if(!idx++){if(a.map(i=>strings[i]).join()!=='日付,時間,始値,高値,安値,終値,出来高')throw Error('5min 列名不一致');continue}
+ if(!a.length)continue
+ const [day,time,o,h,l,c,vol]=a,m=Math.round(time*1440)
+ if(a.length!==7||!a.every(Number.isFinite)||day<35000||day>70000||m<0||m>=1440||m%5||vol<0||l<=0||l>Math.min(o,c)||h<Math.max(o,c))throw Error(idx+'行目の数値を確認してください')
+ out.push([day,m,o,h,l,c,vol])
+ }
+ if(!out.length)throw Error('データなし')
+ return out
+}
+function install(data){
+ let last='',day
+ const next=data.map(([n,m,o,h,l,c,v])=>{
+ if(last!==n){last=n;day=new Date((n-25569)*86400000).toISOString().slice(0,10)}
+ return {d:day,t:day+' '+String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0'),m,o,h,l,c,v,k:'期近つなぎ'}
+ })
+ rows=next;labo=true;sample=line=daily=false;frames=[60,30,15,5];cursor='';market.value='F'
+}
+function restore(){
+ rows=[];sample=labo=daily=line=false;frames=[60,30,15,5];let s=localStorage.getItem(key())
+ if(s?.startsWith('[['))install(JSON.parse(s));else if(s)parse(s)
+ render()
+}
 market.onchange=restore
-file.onchange=async()=>{let s=await file.files[0].text();file.value='';try{parse(s);sample=false;render();localStorage.setItem(key(),s)}catch(e){notice.textContent=e.message}}
+file.onchange=async()=>{
+ const f=file.files[0];if(!f)return
+ file.value='';notice.textContent='読込中…'
+ try{
+ let s
+ if(/\.xlsx$/i.test(f.name)){const a=await read5(f);install(a);s=JSON.stringify(a)}
+ else{s=await f.text();parse(s);sample=false}
+ render()
+ try{localStorage.setItem(key(),s)}catch{notice.textContent+=' ｜ 保存容量不足。次回は再読込してください'}
+ }catch(e){notice.textContent='読込失敗 ｜ '+e.message}
+}
 demo.onclick=()=>{let s='time,open,high,low,close,volume,contract,tradeDate',p=60000,f=market.value==='F'
 for(let i=0;i<23;i++){let date=new Date(Date.UTC(2026,11,i+1));if([0,6].includes(date.getUTCDay()))continue;let d=date.toISOString().slice(0,10)
 for(let m=f?525:540;m<(f?945:930);m+=5){if(!f&&m>=690&&m<750)continue
 let q=p+Math.round(5*Math.sin(m/26+i)+3*Math.cos(m/13)+7*Math.sin(m*19))*10
 s+='\n'+[d+' '+String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0'),p,Math.max(p,q)+20,Math.min(p,q)-20,q,f?100+m%77:'',f?(i<10?'202612':'202703'):'',d].join(',');p=q}}
 parse(s);sample=true;render()}
+function order(t){return t.slice(0,10)+(t.slice(11,13)>='17'?'0':'1')+t.slice(11)}
 function group(n){
 let out=[],pv=0,vol=0,day=''
 for(let x of rows){
@@ -54,8 +116,8 @@ z.w=vol?pv/vol:null;z.end=x.t
 return out}
 function render(){
 main.replaceChildren();let last=rows.at(-1)
-notice.textContent=sample?'練習用の架空データ ｜ 実相場ではありません':last?'読込データ ｜ 自動更新なし':'CSVを読み込むか、練習データで操作を試してください'
-statusText.textContent=last?[last.k?last.k+'限':'',last.t,fmt(last.c),line?'終値のみ':''].join('   '):''
+notice.textContent=sample?'練習用の架空データ ｜ 実相場ではありません':labo?rows.length.toLocaleString()+' 本 ・ 5分足 ｜ 夜間 → 日中 ｜ 限月情報なし ・ 手動更新':last?'読込データ ｜ 自動更新なし':'225Labo の N225f_2026.xlsx をそのまま読み込むか、練習データで操作を試してください'
+statusText.textContent=last?[labo?'期近つなぎ ｜ 取引日':last.k?last.k+'限':'',last.t,fmt(last.c),line?'終値のみ':''].join('   '):''
 let size=daily?1:count;main.style.gridTemplateColumns=size===1?'1fr':'1fr 1fr'
 for(let i=0;i<size;i++){
 let a=document.createElement('article');a.innerHTML='<select></select><span></span><canvas></canvas>';main.append(a)
@@ -77,8 +139,8 @@ g.fillStyle='#8296ae'
 for(let i=0;i<=4;i++){let y=14+h*i/4;seg(6,y,w+6,y,'#233249');g.fillText(fmt(hi-(hi-lo)*i/4),w+12,y+4)}
 function plot(arr,col){for(let i=1;i<r.length;i++)if(arr[i]!=null&&arr[i-1]!=null)seg(X(i-1),Y(arr[i-1]),X(i),Y(arr[i]),col)}
 g.save();g.beginPath();g.rect(5,0,w+2,H-25);g.clip()
-if(G)for(let n of [3,5,8,10,12,15,30,35,40,45,50,60]){let p=data[0].c;plot(data.map((x,i)=>{p+=(x.c-p)*2/(n+1);return i<n-1?null:p}).slice(-N),n<20?'#48caff88':'#ac84ff99')}
-if(V&&!daily)plot(r.map(x=>x.w),'#ffcd65')
+if(!data.lines){data.lines=[];for(let n of [3,5,8,10,12,15,30,35,40,45,50,60]){let p=data[0].c;data.lines.push(data.map((x,i)=>{p+=(x.c-p)*2/(n+1);return i<n-1?null:p}))}}if(G)data.lines.forEach((arr,i)=>plot(arr.slice(-N),i<6?'#48caff88':'#ac84ff99'))
+if(V&&!daily)for(let j=1;j<r.length;j++)if(r[j].d===r[j-1].d&&r[j].w&&r[j-1].w)seg(X(j-1),Y(r[j-1].w),X(j),Y(r[j].w),'#ffcd65')
 if(line)plot(r.map(x=>x.c),'#62ebca')
 let max=Math.max(1,...r.map(x=>x.v))
 r.forEach((x,i)=>{let col=x.c>=x.o?'#52e0bc':'#ff7685',u=X(i),b=Math.max(1,dx*.65)
@@ -87,7 +149,7 @@ g.fillStyle=col+'55';g.fillRect(u-b/2,H-24,b,-x.v/max*h*.17)
 if(i&&r[i-1].k!==x.k){g.setLineDash([3,4]);seg(u,0,u,H,'#ffbb61');g.setLineDash([])}
 });g.restore()
 g.fillStyle='#93aac2';g.fillText(r[0].t,6,H-5);g.fillText(r.at(-1).end,w-100,H-5)
-let i=cursor?r.findLastIndex(x=>x.t<=cursor):r.length-1,z=r[i]||r.at(-1)
+let i=cursor?r.findLastIndex(x=>labo?order(x.t)<=order(cursor):x.t<=cursor):r.length-1,z=r[i]||r.at(-1)
 if(cursor&&i>=0)seg(X(i),0,X(i),H-20,'#adc7db')
 c.previousSibling.textContent=z.t+'  '+(line?'':('O '+z.o+' H '+z.h+' L '+z.l+' '))+'C '+z.c+(z.v?' V '+z.v:'')
 }
