@@ -11,7 +11,24 @@ body{min-width:400px}#png{background:#224c51}#warn{color:#ffad94}
 </style>
 <header><b>225 / DESK</b><select id="market"><option value="F">大阪 225 ラージ ｜ メジャー期近</option><option value="S">日経平均</option></select><small id="statusText"></small></header>
 <nav><label>＋ Excel / CSV 読込<input hidden accept=".xlsx,.csv" type=file id="file"></label><button id="demo">練習データ</button><button id="layout">1 / 4 画面</button><button id="gm">GMMA ✓</button><button id="vw">VWAP ✓</button><button id="profile" title="表示期間の元足を終値で24分割して集計">価格帯別出来高</button><button id="png">画像保存</button><button id="save">CSV 保存</button><small>JST ・ ホイールで拡大</small></nav>
-<nav>水平線 <input id="price" type="number" min="0" step="any" placeholder="価格" aria-label="価格"><input id="tag" maxlength="16" placeholder="ラベル（任意）" aria-label="ラベル"><button id="addLevel">追加</button><select id="levels" aria-label="水平線一覧"></select><button id="updateLevel">更新</button><button id="removeLevel">削除</button><small>線をドラッグで移動 ｜ 出来高は元足の終値で24分割</small><small id="warn"></small></nav><p id="notice"></p><main></main>
+<nav>水平線 <input id="price" type="number" min="0" step="any" placeholder="価格" aria-label="価格"><input id="tag" maxlength="16" placeholder="ラベル（任意）" aria-label="ラベル"><button id="addLevel">追加</button><select id="levels" aria-label="水平線一覧"></select><button id="updateLevel">更新</button><button id="removeLevel">削除</button><small>線をドラッグで移動 ｜ 出来高は元足の終値で24分割</small><small id="warn"></small></nav><style>
+nav{margin:9px 0}button,select,label{padding:7px 10px}
+#pack{background:#61e3c9;color:#092127;font-weight:bold}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:8px}
+#stats div,details{background:#101a29;padding:10px;border-radius:8px;margin:5px 0;line-height:1.7}
+#stats strong,summary,output{color:#72dfce}#stats small{display:block}
+#tools input{width:112px}#tools input[type=date]{width:150px}
+#history{white-space:pre-wrap;max-height:160px;overflow:auto}
+canvas{cursor:crosshair}#quality{color:#f0c98a}
+</style>
+<nav><button id="pack">AI分析パック ↓ ZIP</button><button id="jsonBtn">JSON</button><button id="latest">最新へ</button><button id="autoBtn">自動水平線</button><button id="gapBtn">未解消窓</button><button id="optBtn" class="active">OP・イベント</button><small>左右ドラッグで移動</small><output id="cross"></output></nav>
+<div id="stats"></div><small id="quality"></small>
+<details id="tools"><summary>オプション・独自IV履歴・SQ / イベント・マイクロ損益</summary>
+<form id="record"><nav>取引日 <input type=date required id="rd"><input placeholder="Max Pain" type=number min=1><input placeholder="Call Wall" type=number min=1><input placeholder="Put Wall" type=number min=1><input placeholder="ATM独自IV %" type=number min=0 step=any><input placeholder="SQ・イベント" maxlength=24><button>記録・上書き</button><button type=button id="erase">日付を削除</button></nav></form>
+<small>銘柄・日付別に手入力。最新取引日以前で直近の価格設定を表示。日付変更で編集。</small><div id="history"></div>
+<nav id="sim">マイクロ<select><option value="1">買い</option><option value="-1">売り</option></select><input type=number placeholder="建値"><input type=number placeholder="利確"><input type=number placeholder="損切り"><input type=number min=1 max=10 value=1>枚 <output id="pnl"></output></nav>
+<small>手数料・滑りを除く。分析パックには表示中の各足幅の最新100本と表示区間の出来高分布、手入力の線・記録を収録。過去表示でも指標カードは最新値。GMMAは短期群と長期群の位置、群平均差の前足比で判定。ATRはWilder式14本。窓は取引日間の高安差。欠損候補には休場・中断を含む場合があります。</small></details>
+<p id="notice"></p><main></main>
 <footer><a href="https://225labo.com/modules/downloads_data/index.php?page=singlefile&amp;cid=2&amp;lid=159" target="_blank" rel="noopener">225Labo 2026年【期近】分足・日足 ↗</a><a href="https://fred.stlouisfed.org/graph/fredgraph.csv?id=NIKKEI225">現物終値 CSV ↗</a><a href="https://www.jpx.co.jp/markets/statistics-derivatives/daily/index.html">大阪日報 ↗</a>短期 EMA 水色 ｜ 長期 EMA 紫 ｜ VWAP 金 ｜ 限月交代 点線</footer>
 <details open><summary>データの入れ方</summary><strong>大阪先物 ｜ N225f_2026.xlsx をそのまま選択</strong>　5min シートを使用。日時は取引日基準。夜間は17時から翌朝6時までを日中の前に表示。限月情報なし。外部送信なし。<br>現物は上の FRED CSV を保存して読込。終値のみのため日足ライン表示。大阪日報は同梱の変換ツールで CSV 化。<br>
 分足は銘柄を選択し、UTF-8・カンマ区切りで次の列名を使用。1ファイルに同じ足幅のみ。時刻は足の開始、取引日は夜間を含む取引所基準。<br>
@@ -25,20 +42,20 @@ function parse(s){
  let [h,...ls]=s.trim().split(/\r?\n/),fred=h==='observation_date,NIKKEI225',f=market.value==='F'
  if(fred&&f)throw Error('日経平均に切り替えてください')
  if(!fred&&h!=='time,open,high,low,close,volume,contract,tradeDate')throw Error('列名を確認してください')
- let map=new Map(),front={}
+ let dup=0;let map=new Map(),front={}
  for(let l of ls){
  if(!l.trim())continue
  let [t,o,a,b,c,v,k,d]=l.trim().split(',')
  if(fred){if(!o||o==='.')continue;a=b=c=o;v=k='';d=t}
  if(!/^\d{4}-\d\d-\d\d( [012]\d:[0-5]\d)?$/.test(t)||!/^\d{4}-\d\d-\d\d$/.test(d||'')||!([o,a,b,c].every(x=>isFinite(x)&&+x>0)&&+a>=Math.max(+o,+c)&&+b<=Math.min(+o,+c))||!(+v>=0&&isFinite(v))||(f?k!=='期近つなぎ'&&!/^\d{4}(03|06|09|12)$/.test(k):k!==''))throw Error('データ形式・限月を確認 '+t)
  front[d]=Math.min(front[d]||Infinity,k==="期近つなぎ"?1:+k)
- map.set(d+t+k,{t,o:+o,h:+a,l:+b,c:+c,v:+v,k,d})
+ if(map.has(d+t+k))dup++;map.set(d+t+k,{t,o:+o,h:+a,l:+b,c:+c,v:+v,k,d})
  }
  let r=[...map.values()].filter(x=>(x.k==="期近つなぎ"?1:+x.k)===front[x.d]).sort((a,b)=>a.t.localeCompare(b.t))
  if(!r.length||r.some(x=>x.t.length!==r[0].t.length))throw Error('空または足幅混在')
  labo=r[0].k==='期近つなぎ'&&r.every(x=>x.t.slice(0,10)===x.d)
  r.sort((a,b)=>a.d.localeCompare(b.d)||a.t.localeCompare(b.t));if(labo)r.sort((a,b)=>order(a.d+a.t.slice(10)).localeCompare(order(b.d+b.t.slice(10))))
- rows=r;line=fred;daily=r[0].t.length===10;frames=daily?[0,0,0,0]:[15,30,60,240];cursor=''
+ duplicate=dup;rows=r;line=fred;daily=r[0].t.length===10;frames=daily?[0,0,0,0]:[15,30,60,240];cursor=''
 }
 let labo=false
 async function read5(file){
@@ -83,7 +100,7 @@ function install(data){
  if(last!==n){last=n;day=new Date((n-25569)*86400000).toISOString().slice(0,10)}
  return {d:day,t:day+' '+String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0'),m,o,h,l,c,v,k:'期近つなぎ'}
  })
- rows=next.sort((a,b)=>order(a.t).localeCompare(order(b.t)));labo=true;sample=line=daily=false;frames=[15,30,60,240];cursor='';market.value='F';loadLevels()
+ let unique=new Map(next.map(x=>[x.t,x]));duplicate=next.length-unique.size;rows=[...unique.values()].sort((a,b)=>order(a.t).localeCompare(order(b.t)));labo=true;sample=line=daily=false;frames=[15,30,60,240];cursor='';market.value='F';loadLevels()
 }
 function restore(){
  loadLevels();
@@ -119,11 +136,11 @@ if(day!==x.d){day=x.d;pv=vol=0}
 pv+=(x.h+x.l+x.c)/3*x.v;vol+=x.v
 let z=out.at(-1)
 if(z?.id!==id){z={...x,id,offset};out.push(z)}else{z.h=Math.max(z.h,x.h);z.l=Math.min(z.l,x.l);z.c=x.c;z.v+=x.v}
-z.w=vol?pv/vol:null;z.end=x.t
+z.w=vol?pv/vol:null;z.end=x.t;z.until=offset
 }
 return out}
 function render(){
-main.replaceChildren();let last=rows.at(-1)
+main.replaceChildren();loadLevels();prepare();let last=rows.at(-1)
 notice.textContent=sample?'練習用の架空データ ｜ 実相場ではありません':labo?rows.length.toLocaleString()+' 本 ｜ 夜間 → 日中 ｜ 限月情報なし ・ 手動更新':last?'読込データ ｜ 自動更新なし':'225Labo の N225f_2026.xlsx をそのまま読み込むか、練習データで操作を試してください'
 statusText.textContent='取引日 '+(last?.d||'—')+'  ｜  最新足 '+(last?.t||'—')+(labo&&!daily?'（取引日基準）':'')+'  ｜  終値 '+(last?fmt(last.c):'—')+'  '+(last?.k?(last.k==='期近つなぎ'?last.k:last.k+'限'):'')
 png.disabled=!last
@@ -135,34 +152,48 @@ let sel=a.firstChild,c=a.lastChild;if(size===1)c.style.height='63vh'
 for(let n of daily?[0]:[5,15,30,60,120,240,300,0])sel.add(new Option(!n?'日足':n>=60?n/60+'時間':n+'分',n,false,n===frames[i]))
 sel.onchange=()=>{frames[i]=+sel.value;render()}
 let data=group(frames[i]);c.onwheel=e=>{e.preventDefault();N=Math.max(10,Math.min(500,N+Math.sign(e.deltaY)*8));paint()}
-c.onmousemove=e=>{cursor=c.r?.[Math.floor((e.offsetX-6)/c.dx)]?.end||'';paint()}
-c.onmouseleave=()=>{cursor='';paint()}
-bindLevel(c);c.draw=()=>draw(c,data);c.draw()
+c.onmousemove=e=>{
+ if(!c.axis||pan||e.buttons)return
+ cursor=c.r[Math.floor((e.offsetX-6)/c.dx)]?.until??''
+ hoverPrice=c.axis.from(e.offsetY)
+ cross.textContent=cursor===''?'':rows[cursor].t+' ｜ '+fmt(hoverPrice);paint()}
+c.onmouseleave=()=>{cross.textContent='';cursor='';paint()}
+bindLevel(c);c.draw=()=>draw(c,data);c.draw();metrics(c,data,i)
 }}
-function paint(){for(let c of main.querySelectorAll('canvas'))c.draw()}
+function paint(){latest.textContent=back?"過去表示 → 最新へ":"最新へ";for(let c of main.querySelectorAll('canvas'))c.draw()}
 function draw(c,data){
 let W=c.clientWidth,H=c.clientHeight,w=W-78,h=H-54;c.width=W*2;c.height=H*2;let g=c.getContext('2d');g.scale(2,2);g.font='11px monospace'
 if(!data.length)return
-let r=c.r=data.slice(-N),dx=c.dx=w/r.length,X=i=>6+dx*(i+.5),lo=Math.min(...r.map(x=>x.l)),hi=Math.max(...r.map(x=>x.h)),Y=p=>14+(hi-p)*h/(hi-lo||1)
+let stop=data.length
+while(stop>1&&data[stop-1].offset>rows.length-1-back)stop--
+let start=Math.max(0,stop-N)
+let r=c.r=data.slice(start,stop),dx=c.dx=w/r.length,X=i=>6+dx*(i+.5),lo=Math.min(...r.map(x=>x.l)),hi=Math.max(...r.map(x=>x.h)),Y=p=>14+(hi-p)*h/(hi-lo||1)
 if(hi===lo){hi++;lo--}
 c.axis={Y,from:y=>hi-(y-14)*(hi-lo)/h,h}
 c.previousSibling.textContent=r[0].t+'  ～  '+r.at(-1).end+'  ｜  '+r.length+'本'+(labo?' ・ 取引日基準':'')
-if(P){
- const bins=Array(24).fill(0)
- for(let j=r[0].offset;j<rows.length;j++){
+{
+ if(!c.vp||c.fromIdx!==start||c.toIdx!==stop){c.fromIdx=start;c.toIdx=stop;const bins=Array(24).fill(0)
+ for(let j=r[0].offset;j<=r.at(-1).until;j++){
  const x=rows[j];bins[Math.min(23,Math.floor((x.c-lo)*24/(hi-lo)))]+=x.v
  }
  const peak=Math.max(...bins)
+ let left=bins.indexOf(peak),right=left,sum=peak,step=(hi-lo)/24
+ while(sum<bins.reduce((a,b)=>a+b)*.7){
+ if((bins[left-1]??-1)>(bins[right+1]??-1))sum+=bins[--left];else sum+=bins[++right]
+ }
+ c.vp={lo,hi,bins,peak,POC:peak?lo+(bins.indexOf(peak)+.5)*step:null,VAH:peak?lo+(right+1)*step:null,VAL:peak?lo+left*step:null}
+ }
+ const {peak,bins}=c.vp;if(P){
  g.fillStyle='#72afff40'
  if(peak)bins.forEach((v,i)=>g.fillRect(w+6,Y(lo+(i+1)*(hi-lo)/24),-w*.32*v/peak,h/24*.9))
- else g.fillText('出来高なし',12,26)
+ else g.fillText('出来高なし',12,26)}
 }
 function seg(x,y,u,v,col){g.strokeStyle=col;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()}
 g.fillStyle='#8296ae'
 for(let i=0;i<=4;i++){let y=14+h*i/4;seg(6,y,w+6,y,'#233249');g.fillText(fmt(hi-(hi-lo)*i/4),w+12,y+4)}
 function plot(arr,col){for(let i=1;i<r.length;i++)if(arr[i]!=null&&arr[i-1]!=null)seg(X(i-1),Y(arr[i-1]),X(i),Y(arr[i]),col)}
 g.save();g.beginPath();g.rect(5,0,w+2,H-25);g.clip()
-if(!data.lines){data.lines=[];for(let n of [3,5,8,10,12,15,30,35,40,45,50,60]){let p=data[0].c;data.lines.push(data.map((x,i)=>{p+=(x.c-p)*2/(n+1);return i<n-1?null:p}))}}if(G)data.lines.forEach((arr,i)=>plot(arr.slice(-N),i<6?'#48caff88':'#ac84ff99'))
+if(!data.lines){data.lines=[];for(let n of [3,5,8,10,12,15,30,35,40,45,50,60]){let p=data[0].c;data.lines.push(data.map((x,i)=>{p+=(x.c-p)*2/(n+1);return i<n-1?null:p}))}}if(G)data.lines.forEach((arr,i)=>plot(arr.slice(start,stop),i<6?'#48caff88':'#ac84ff99'))
 if(V&&!daily)for(let j=1;j<r.length;j++)if(r[j].d===r[j-1].d&&r[j].w&&r[j-1].w)seg(X(j-1),Y(r[j-1].w),X(j),Y(r[j].w),'#ffcd65')
 if(line)plot(r.map(x=>x.c),'#62ebca')
 let max=Math.max(1,...r.map(x=>x.v))
@@ -170,10 +201,11 @@ r.forEach((x,i)=>{let col=x.c>=x.o?'#52e0bc':'#ff7685',u=X(i),b=Math.max(1,dx*.6
 if(!line){seg(u,Y(x.l),u,Y(x.h),col);g.fillStyle=col;g.fillRect(u-b/2,Y(Math.max(x.o,x.c)),b,Math.max(1,Math.abs(Y(x.c)-Y(x.o))))}
 g.fillStyle=col+'55';g.fillRect(u-b/2,H-24,b,-x.v/max*h*.17)
 if(i&&r[i-1].k!==x.k){g.setLineDash([3,4]);seg(u,0,u,H,'#ffbb61');g.setLineDash([])}
-});g.restore()
+});overlays(c,g,r,Y,w,h,lo,hi,X,dx,seg);g.restore()
 g.fillStyle='#93aac2';g.fillText(r[0].t,6,H-5);g.fillText(r.at(-1).end,w-100,H-5)
-let i=cursor?r.findLastIndex(x=>labo?order(x.t)<=order(cursor):x.t<=cursor):r.length-1,z=r[i]||r.at(-1)
-if(cursor&&i>=0)seg(X(i),0,X(i),H-20,'#adc7db')
+let i=cursor!==""?r.findIndex(x=>x.offset<=cursor&&x.until>=cursor):r.length-1,z=r[i]||r.at(-1)
+if(cursor!==''&&hoverPrice>=lo&&hoverPrice<=hi)seg(6,Y(hoverPrice),w+6,Y(hoverPrice),'#adc7db')
+if(cursor!==''&&i>=0)seg(X(i),0,X(i),H-20,'#adc7db')
 marks.forEach(({p,label},j)=>{
  if(p<lo||p>hi)return
  let y=Y(p),col=j===selected?'#ffe095':'#ffac69'
@@ -189,8 +221,8 @@ vw.onclick=()=>{V=!V;vw.textContent='VWAP '+(V?'✓':'');paint()}
 save.onclick=()=>{if(!rows.length)return;let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([line?localStorage.getItem(key()):'time,open,high,low,close,volume,contract,tradeDate\n'+rows.map(x=>[x.t,x.o,x.h,x.l,x.c,x.v,x.k,x.d].join(',')).join('\n')]));a.download=(sample?'DEMO-':'')+market.value+'.csv';a.click()}
 let P=false,marks=[],selected=-1
 profile.onclick=()=>{P=!P;profile.classList.toggle('active',P);profile.textContent='価格帯別出来高'+(P?' ✓':'');paint()}
-const markKey=()=> 'desk.lines.'+market.value
-function loadLevels(){
+const markKey=()=> 'desk.lines.'+market.value+(sample?'.demo':'')
+function loadLevels(){main.replaceChildren();
  marks=JSON.parse(localStorage.getItem(markKey())||'[]')
  choose(-1)
 }
@@ -218,18 +250,26 @@ function bindLevel(c){
  if(!c.axis||e.button!==0)return
  let best=9,j=-1
  marks.forEach(({p},i)=>{let d=Math.abs(c.axis.Y(p)-e.offsetY);if(d<best){best=d;j=i}})
- if(j<0)return
+ if(j<0){
+ cursor='';pan={x:e.clientX,dx:c.dx,idx:c.series.indexOf(c.r.at(-1)),c};c.setPointerCapture(e.pointerId);return
+ }
  choose(j);moving=true;c.setPointerCapture(e.pointerId)
  }
  c.onpointermove=e=>{
+ if(pan?.c===c){
+ let a=c.series,j=Math.max(Math.min(9,a.length-1),Math.min(a.length-1,pan.idx-Math.round((e.clientX-pan.x)/pan.dx)))
+ back=rows.length-1-a[j].until;paint();return
+ }
  if(!moving)return
  let {h,from}=c.axis
  price.value=marks[selected].p=+from(Math.min(h+14,Math.max(14,e.offsetY))).toFixed(2)
  paint()
  }
- c.onlostpointercapture=()=>{if(moving){moving=false;choose(selected,true)}}
+ c.onlostpointercapture=()=>{pan=null;if(moving){moving=false;choose(selected,true)}}
 }
-png.onclick=()=>{
+function snapshot(bundle){
+ cursor='';paint()
+ let payload=bundle?exportData():null
  const panels=[...main.children],cols=panels.length>1&&panels[1].offsetTop===panels[0].offsetTop?2:1
  const src=panels[0].lastChild, W=Math.max(1920/cols,src.width+48),H=Math.round((W-48)*src.height/src.width)+130
  const out=document.createElement('canvas'),g=out.getContext('2d')
@@ -239,7 +279,7 @@ png.onclick=()=>{
  }
  g.fillStyle='#090f19';g.fillRect(0,0,out.width,out.height)
  text((sample?'【架空データ】 ':'')+market.selectedOptions[0].text+'   /   '+panels.map(a=>a.firstChild.selectedOptions[0].text).join(' ・ '),24,48,out.width-48,32,'#62ebca')
- text(statusText.textContent+'   JST',24,98,out.width-48,28)
+ text((back?'【過去表示・以下は最新値】':'')+statusText.textContent+'   JST',24,98,out.width-48,28)
  panels.forEach((a,i)=>{
  let x=i%cols*W,y=132+Math.floor(i/cols)*H
  g.fillStyle='#101a29';g.fillRect(x+6,y+6,W-12,H-12)
@@ -247,11 +287,147 @@ png.onclick=()=>{
  text(a.children[2].textContent,x+24,y+83,W-48,22,'#a9bed6')
  g.drawImage(a.lastChild,x+24,y+105,W-48,H-130)
  })
- out.toBlob(blob=>{
+ out.toBlob(async blob=>{
  if(!blob){warn.textContent='画像保存失敗';return}
- let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='225Desk-'+market.value+'-'+rows.at(-1).d+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ if(bundle)download(archive([['chart.png',new Uint8Array(await blob.arrayBuffer())],['analysis.json',encode(payload)]]),'zip')
+ else download(blob,'png')
+
  })
 }
 
+let back=0,hoverPrice=0,autoOn=false,gapOn=false,opOn=true,notes={},refs=[],gaps=[],issues={},duplicate=0,activeDay='',pan=null
+const periods=[3,5,8,10,12,15,30,35,40,45,50,60],canvases=()=>[...main.querySelectorAll('canvas')]
+const noteKey=()=>key()+'.options'+(sample?'.demo':''),fields=[...record.querySelectorAll('input')].slice(1)
+function edit(){fields.forEach((f,i)=>f.value=notes[rd.value]?.[i]??'')}
+rd.onchange=edit
+function persist(){
+ try{localStorage.setItem(noteKey(),JSON.stringify(notes))}catch{alert('保存容量不足')}
+ refreshNotes();paint()
+}
+record.onsubmit=e=>{e.preventDefault();notes[rd.value]=fields.map(f=>f.value.trim());persist()}
+erase.onclick=()=>{delete notes[rd.value];edit();persist()}
+function refreshNotes(){
+ let days=Object.keys(notes).sort().reverse()
+ activeDay=days.find(d=>d<=rows.at(-1)?.d&&notes[d].slice(0,3).some(Boolean))
+ $('#history').textContent=days.map(d=>(d===activeDay?'● ':'')+d+'  '+notes[d].map((v,i)=>v?['MP ','Call ','Put ','IV ',''][i]+v+(i===3?'%':''):'').filter(Boolean).join('  ')).join('\n')
+}
+sim.oninput=()=>{
+ let [s,a,b,c,n]=[...sim.querySelectorAll('input,select')].map(x=>+x.value),win=(b-a)*s,risk=(a-c)*s
+ pnl.textContent=!(a>0&&b>0&&c>0&&win>0&&risk>0&&Number.isInteger(n)&&n>=1&&n<=10)?'建値・利確・損切りと枚数（1〜10）を確認':('利確 +'+win+'幅 / +'+fmt(win*n*10)+'円　損切 −'+risk+'幅 / −'+fmt(risk*n*10)+'円　利益÷損失 '+fmt(win/risk))
+}
+autoBtn.onclick=()=>{autoOn=autoBtn.classList.toggle('active');paint()}
+gapBtn.onclick=()=>{gapOn=gapBtn.classList.toggle('active');paint()}
+optBtn.onclick=()=>{opOn=optBtn.classList.toggle('active');paint()}
+latest.onclick=()=>{back=0;paint()}
+function prepare(){
+ back=0;latest.textContent='最新へ';pan=null;cross.textContent='';stats.replaceChildren();refs=[];gaps=[]
+ notes=JSON.parse(localStorage.getItem(noteKey())||'{}');rd.value=rows.at(-1)?.d||'';edit();refreshNotes()
+ let days=group(0),last=days.at(-1),prev=days.at(-2)
+ function pair(a,label){
+ if(!a.length)return
+ refs.push({label:label+'高',p:Math.max(...a.map(x=>x.h))},{label:label+'安',p:Math.min(...a.map(x=>x.l))})
+ }
+ if(prev&&!line){
+ pair([prev],'前日');refs.push({label:'前終',p:prev.c})
+ let start=Date.parse(last.d)-(new Date(last.d).getUTCDay()+6)%7*86400000
+ pair(days.filter(x=>Date.parse(x.d)>=start-604800000&&Date.parse(x.d)<start),'前週')
+ if(!daily&&market.value==='F')pair(rows.slice(last.offset).filter(x=>x.t.slice(11)>='17'||x.t.slice(11)<'07'),'夜間')
+ for(let i=1;i<days.length;i++){
+ let a=days[i-1],b=days[i]
+ gaps=gaps.filter(z=>{if(z.up)z.hi=Math.min(z.hi,b.l);else z.lo=Math.max(z.lo,b.h);return z.hi>z.lo})
+ if(a.k!==b.k)continue
+ if(b.l>a.h||a.l>b.h)gaps.push({up:b.l>a.h,lo:Math.min(a.h,b.h),hi:Math.max(a.l,b.l),date:b.d})
+ }
+ }
+ let diffs=[],missing=[]
+ if(!daily)for(let i=1;i<rows.length;i++){
+ let a=rows[i-1],b=rows[i],m=x=>+x.t.slice(11,13)*60+ +x.t.slice(14)
+ if(a.d!==b.d||m(a)<420&&m(b)>=420||!a.k&&m(a)<690&&m(b)>=750)continue
+ let diff=(m(b)-m(a)+1440)%1440
+ if(diff)diffs.push([diff,b.t])
+ }
+ let step=diffs.reduce((n,x)=>Math.min(n,x[0]),Infinity)
+ missing=diffs.filter(x=>x[0]>step)
+ issues={duplicates:duplicate,intervalMinutes:step,possibleGaps:missing.length,examples:missing.slice(0,10)}
+ quality.textContent=last?'最新値 ｜ '+rows.length+'本 ・ 重複 '+duplicate+'件 ・ '+(isFinite(step)?step+'分間隔 / 欠損候補 '+missing.length+'区間':'欠損判定対象外')+(activeDay?' ・ OP '+activeDay:''):''
+ if(last){
+ const age=Math.floor((Date.parse(new Date(Date.now()+32400000).toISOString().slice(0,10))-Date.parse(last.d))/86400000)
+ if(!sample&&age>0)quality.textContent+=' ・ 最終取引日は本日の'+age+'日前（暦日）'
+ }
+ quality.title=missing.slice(0,10).map(x=>x[1]+' 前 '+x[0]+'分').join('\n')
+ pack.disabled=jsonBtn.disabled=!last
+}
+function metrics(c,d,i){
+ c.series=d;c.frame=frames[i]
+ if(!d.length)return
+ let atr=0
+ d.forEach((x,j)=>{
+ let prev=d[j-1]?.c??x.o,tr=Math.max(x.h,prev)-Math.min(x.l,prev)
+ atr=j<14?atr+tr/14:(atr*13+tr)/14
+ x.atr14=j>=13&&!line?atr:null
+ x.vwapDiffPct=x.w?(x.c/x.w-1)*100:null
+ })
+ function state(j){
+ if(j<59||line)return null
+ let a=d.lines.map(l=>l[j]),s=a.slice(0,6),l=a.slice(6),mean=v=>v.reduce((a,b)=>a+b)/6
+ return {trend:Math.min(...s)>Math.max(...l)?'上昇':Math.max(...s)<Math.min(...l)?'下降':'交錯',spread:Math.abs(mean(s)-mean(l))}
+ }
+ let t=state(d.length-1),p=state(d.length-2),z=d.at(-1)
+ c.signal=t?{...t,change:!p?'—':t.spread===p.spread?'横ばい':t.spread>p.spread?'拡散':'収束'}:null
+ let card=document.createElement('div')
+ card.innerHTML='<strong>'+c.parentNode.firstChild.selectedOptions[0].text+'　'+(t?t.trend+' ・ '+c.signal.change:line?'終値のみ':'GMMA 60本未満')+'</strong><small>ATR14 '+(z.atr14==null?'—':fmt(z.atr14))+'　VWAP乖離 '+(z.w?fmt(z.vwapDiffPct)+'%':'—')+'</small>'
+ stats.append(card)
+}
+function overlays(c,g,r,Y,w,h,lo,hi,X,dx,seg){
+ if(gapOn)for(let z of gaps){
+ let j=r.findIndex(x=>x.d>=z.date)
+ if(j<0)continue
+ g.fillStyle='#f6c35530';g.fillRect(X(j)-dx/2,Y(z.hi),w,Y(z.lo)-Y(z.hi))
+ }
+ if(opOn)r.forEach((x,i)=>{
+ let t=notes[x.d]?.[4]
+ if(t&&x.d!==r[i-1]?.d){g.fillStyle='#deabff';seg(X(i),0,X(i),h+14,'#deabff');g.fillText(t,Math.min(X(i)+3,w-90),13,90)}
+ })
+ let list=autoOn?refs.slice():[]
+ if(opOn&&activeDay)notes[activeDay].slice(0,3).forEach((p,i)=>{if(p)list.push({p:+p,label:['Max Pain','Call Wall','Put Wall'][i],op:true})})
+ if(P&&c.vp.peak)for(let k of ['POC','VAH','VAL'])list.push({label:k,p:c.vp[k],vp:true})
+ let occupied=[]
+ for(let {p,label,op,vp} of list.sort((a,b)=>b.p-a.p)){
+ if(p<lo||p>hi)continue
+ let col=vp?'#79bcff':op?'#f4a7fa':'#ffcc78',y=Y(p)
+ g.setLineDash([5,5]);seg(6,y,w+6,y,col);g.setLineDash([])
+ let ty=Math.max(y,12);while(occupied.some(v=>Math.abs(v-ty)<13))ty+=13
+ if(ty>h+22)continue
+ occupied.push(ty);g.fillStyle='#101a29ed';g.fillRect(w-122,ty-10,124,13);g.fillStyle=col;g.fillText(label+' '+fmt(p),w-120,ty,118)
+ }
+}
+function exportData(){
+ return JSON.stringify({market:market.selectedOptions[0].text,sample,timeBasis:labo?'取引日基準 JST':'JST',latest:rows.at(-1),quality:issues,manualLines:marks,referenceLines:refs,gaps,options:{columns:['Max Pain','Call Wall','Put Wall','ATM IV %','event'],records:notes,activeDay},profileMethod:'visible source close, 24 bins, contiguous 70%',panels:canvases().map(c=>({
+ visibleProfileOffset:back,minutes:c.frame||'daily',visible:[c.r[0].t,c.r.at(-1).end],volumeProfile:c.vp,latestGMMA:c.signal,
+ latest100:c.series.slice(-100).map(({t,end,d,k,o,h,l,c:close,v,w,atr14,vwapDiffPct},i,a)=>({time:t,end,tradeDate:d,contract:k,open:o,high:h,low:l,close,volume:v,vwap:w,atr14,vwapDiffPct,ema:Object.fromEntries(periods.map((n,j)=>[n,c.series.lines[j].at(i-a.length)]))}))
+ }))},null,2)
+}
+function download(blob,ext){
+ let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(sample?'DEMO-':'')+'225Desk-'+market.value+'-'+rows.at(-1).d+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+const encode=s=>new TextEncoder().encode(s)
+function archive(files){
+ let parts=[],directory=[],offset=0,size=0
+ const word=n=>[n&255,n>>>8&255],long=n=>[...word(n),...word(n>>>16)]
+ for(let [name,data] of files){
+ let crc=-1
+ for(let b of data){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}
+ let meta=[20,0,0,0,0,0,0,0,33,0,...long(~crc),...long(data.length),...long(data.length),...word(name.length),0,0]
+ let head=Uint8Array.from([80,75,3,4,...meta,...encode(name)])
+ let rec=Uint8Array.from([80,75,1,2,20,0,...meta,...Array(10).fill(0),...long(offset),...encode(name)])
+ parts.push(head,data);directory.push(rec);offset+=head.length+data.length;size+=rec.length
+ }
+ return new Blob([...parts,...directory,Uint8Array.from([80,75,5,6,0,0,0,0,...word(files.length),...word(files.length),...long(size),...long(offset),0,0])],{type:'application/zip'})
+}
+jsonBtn.onclick=()=>download(new Blob([exportData()],{type:'application/json'}),'json')
+pack.onclick=()=>snapshot(true)
+png.onclick=()=>snapshot(false)
+
 onresize=paint;restore()
 </script></html>
+
